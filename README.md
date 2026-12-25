@@ -9,21 +9,45 @@ one small cube at a time, reads them with the existing Reader V3 and V4 models, 
 This line was already found by the First Letters winners; it is not a new discovery.*
 
 ## Pick a point, see the ink
-`peek.py` starts at any point in a scan, follows that papyrus layer from cube to cube, and saves the ink laid out flat, with no mesh.
+`peek.py` starts at any point in a scan, follows that papyrus layer, and saves the ink laid out flat, with no mesh to start from.
+With `--mesh` it also saves the surface it followed as a `tifxyz` mesh, in scan coordinates, ready to be refined or read again.
+
+![PHerc. 306B from one starting point](figures/peek_0306B.png)
+
+*PHerc. 306B, from one starting point, about 13.5 x 5 mm. Top: Reader V3 + V4. Bottom: Reader V5, the default.*
 
 ![PHerc. 1447 from one starting point](figures/peek_1447.png)
 
-*PHerc. 1447, about 12 x 5 mm, a known line. 33 seconds on an Apple M4 with the scan data already downloaded. The starting point
-was taken from a published sheet; the layer was then followed without it.*
+*PHerc. 1447, same layout. None of these readers trained on either scroll. Both lines were already known, and both starting points
+came from a published sheet; the layer was then followed without it.*
+
+Try it with one command (after `pip install -r requirements.txt`). It writes `demo_ink.png` and `demo.tifxyz`:
+
+    sh demo.sh
+
+On your own spot, with `$V` a scan URL or folder:
 
     python centre_line.py --volume $V --z 13318 13618 --out centre.npy
-    python peek.py --volume $V/0 --centre centre.npy --at 13468.5 2484.3 3600.5 --out ink.png
+    python peek.py --volume $V/0 --centre centre.npy --at Z Y X --out ink.png --mesh surface.tifxyz
 
-Here `$V` is `https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1447/volumes/20250521151220-8.640um-1.2m-116keV-masked.zarr`.
+One spot takes about a minute on an Apple M4 once the scan data is downloaded. Reader V5's code goes in `reader-v5/` (`demo.sh`
+puts it there) and its weights in `weights/`. `--reader v3v4` uses the older readers instead.
 
-We checked it against two published sheets, about 60 steps from each of four starting points. It stayed within 6 voxels of the sheet
-for 90% and 85% of steps in PHerc. 306B, and for 61% and 63% in PHerc. 1447, where the layers are more crushed. Long walks can slip
-onto a neighbouring layer, so treat distant areas with care. `scan.py` does not use this tool.
+**Does it stay on the sheet?** About 60 steps from each of four starting points, against published sheets: within 6 voxels for 90% and
+85% of steps in PHerc. 306B, and 61% and 63% in PHerc. 1447, where layers are more crushed. It prints how much of the area has
+neighbouring steps that disagree. Long walks can slip onto a neighbouring layer.
+
+**Which reader?** Mean AUC against the 2.4 um ink map, four starting points on each PHerc. 841 sheet, same pixels for every reader:
+
+| | V3 | V4 | V3 + V4 | V5 |
+|---|---|---|---|---|
+| First sheet | 0.827 | 0.815 | 0.832 | **0.840** |
+| Second sheet | 0.819 | 0.808 | **0.824** | 0.820 |
+
+The scores are close. We chose V5 as the default because its strokes are more complete in the pictures above. With the layers read
+backwards V5 drops to 0.551 and 0.468 (0.5 is chance).
+
+`scan.py`, the 3D method below, does not use `peek.py` or Reader V5. Some of V5's training labels are not allowed for the 3D Ink Prize.
 
 ## How it works
 1. A smoothed structure tensor gives the direction the layers face throughout a 256^3 cube (at most 2.4 mm a side).
@@ -89,7 +113,7 @@ We tried swapping in Argus V3 (ruiconte, MIT) for Reader V3. Mean AUC over four 
 | First sheet (used for tuning) | 0.873 | 0.875 | 0.878 | 0.879 |
 | Second sheet | 0.827 | 0.817 | 0.841 | 0.828 |
 
-It did not help, so we kept V3 + V4. Reader V5 (December 22, 2026) is stronger in its author's tests; we have not tested it.
+It did not help, so we kept V3 + V4. Reader V5 is used in `peek.py` only.
 
 ## Training data
 None of our own. The segments behind each reader are listed inside its checkpoint, under `config["datasets"]`.
@@ -100,7 +124,7 @@ scroll for the 3D Ink Prize, so none overlaps a reserved region.
 The code is MIT. The pictures in `figures/` are derived from Vesuvius Challenge scan data and are shared under CC BY-NC 4.0.
 
 ## Credits
-Reader V3 and V4 by Domenico Russo (MIT). `vesuvius` library, ink maps and scans by the Vesuvius Challenge (scans CC BY-NC 4.0).
+Reader V3 and V4 (MIT) and Reader V5 (code MIT, weights CC BY-NC 4.0) by Domenico Russo. `vesuvius` library, ink maps and scans by the Vesuvius Challenge (scans CC BY-NC 4.0).
 
 Scans: Giorgio Angelotti, Stephen Parsons, Sean Johnson, Elian Rafael Dal Prà, Johannes Rudolph, Paul Tafforeau, Alessandro Mirone,
 Paul Henderson, Hendrik Schilling, Forrest McDonald, David Josey, Youssef Nader, C. Seth Parker, W. Brent Seales.

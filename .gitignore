@@ -5,3 +5,6 @@ villa/
 *.npy
 cache/
 FORM_ANSWERS.md
+reader-v5/
+demo_*
+*.tifxyz/
