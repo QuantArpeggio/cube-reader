@@ -52,9 +52,9 @@ backwards V5 drops to 0.551 and 0.468 (0.5 is chance).
 
 ## How it works
 1. A smoothed structure tensor gives the direction the layers face throughout a 256^3 cube (at most 2.4 mm a side).
-2. From the cube's centre, 224-voxel-wide patches are bent to follow the layers at 17 depths, 3 voxels apart.
+2. From the cube's centre, 224-voxel-wide patches are bent to follow the layers at 11 depths, 6 voxels apart.
 3. Reader V3 and V4 read the 17 voxels around each patch, inward side first; their predictions are averaged.
-4. Predictions go back to their 3D positions, and overlapping cubes are blended by weighted averaging.
+4. Values in between those depths are interpolated, predictions go back to their 3D positions, and overlapping cubes are blended by weighted averaging.
 
 The only input from outside the cube is the scroll's centre line, estimated from the scan by `centre_line.py`. Settings are the
 same for every scroll. We trained no model.
@@ -64,17 +64,18 @@ same for every scroll. We trained no model.
     git clone --depth 1 https://github.com/ScrollPrize/villa        # network code; or set VILLA=/path/to/villa
     sh get_weights.sh                                               # Reader V3 and V4; or set WEIGHTS=/path
     V=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0841/volumes/20250821151531-9.366um-1.2m-113keV-masked.zarr
-    python centre_line.py --volume $V --z 12943 13257 --out centre.npy
-    python scan.py --volume $V/0 --centre centre.npy --out ink.zarr --z 12943 13257 --y 4100 4348 --x 3984 4194
+    python scan.py --volume $V/0 --out ink.zarr --z 12943 13257 --y 4100 4348 --x 3984 4194
 
-Leave out `--y` and `--x` to scan whole slices. Output is a half-resolution uint8 OME-Zarr: 0 = not read, else 1 + 254 * probability.
+Leave out `--y` and `--x` to scan whole slices. The centre line is found from the scan itself unless `--centre` is given. If a run is
+interrupted, repeat the same command with `--resume`. To split a scroll over several GPUs, give each one its own `--z` range, starting
+and ending on multiples of 128, and its own `--out`. Both plain zarr v2 scans and the compressed `.vcd3d.zarr` scans work. Output is a half-resolution uint8 OME-Zarr: 0 = not read, else 1 + 254 * probability.
 
 ## Results
 Accuracy against the team's sharper 2.4 um ink map of PHerc. 841 (AUC: 0.5 = chance, 1 = perfect):
 
 | Area | Reader V3 on the published sheet | Cube Reader |
 |---|---|---|
-| Letter close-up, block scanned with no mesh (used for tuning) | 0.971 | 0.963 |
+| Letter close-up, block scanned with no mesh (used for tuning) | 0.971 | 0.962 |
 | Second sheet, 1024 x 1024 (V3 only) | 0.856 | 0.864 |
 | Second sheet, four 256 x 256 areas, V3 only vs V3 + V4 | - | 0.827 vs 0.841 (mean) |
 
@@ -106,6 +107,25 @@ Control: reading the back of the papyrus on purpose drops AUC on the second shee
 ### Judged regions of the 3D Ink Prize
 We also looked at 25 small spots in the reserved top third of the 13 eligible scrolls (two each, one in PHerc. 1545). None showed readable letters.
 
+The scans rebuilt in December 2026 were checked too: 36 more spots in nine of the scrolls, also without readable letters.
+On known lines in PHerc. 306B, 343 and 1447 the readers gave almost the same result on the rebuilt scans (correlation 0.96 to 0.98).
+
+### Cube spacing
+Mean AUC over four 256 x 256 areas of the second PHerc. 841 sheet, V3 + V4. Reading the published sheet directly gives 0.838 there.
+
+| Cube spacing, depth step (voxels) | Relative work | AUC |
+|---|---|---|
+| 48, 3 (before December 25) | 1.00 | 0.842 |
+| **56, 6 (used now)** | 0.41 | 0.841 |
+| 64, 6 | 0.27 | 0.834 |
+| 80, 6 | 0.17 | 0.833 |
+| 96, 6 | 0.12 | 0.815 |
+
+Single areas vary by about 0.03 between settings, so small differences mean little. The other results on this page, apart from the letter
+close-up, were made with the earlier setting. An Apple M4 reads about 0.65 cubes a second, which is too slow for a whole scroll; use a GPU.
+
+We also tried lowering ink that the back of the sheet shows too. It lowered AUC on one sheet and changed nothing on the other.
+
 ### Newer models
 We tried swapping in Argus V3 (ruiconte, MIT) for Reader V3. Mean AUC over four 256 x 256 areas on each PHerc. 841 sheet:
 
@@ -118,7 +138,7 @@ It did not help, so we kept V3 + V4. Reader V5 is used in `peek.py` only.
 
 ## Training data
 None of our own. The segments behind each reader are listed inside its checkpoint, under `config["datasets"]`.
-Both readers list the same 99 segments, from PHerc. 139, 1667, Paris 4, 814, 9B, 500P2, 343P and 172. None of these is an eligible
+[TRAINING_DATA.md](TRAINING_DATA.md) lists them with coordinates. Both readers list the same 99 entries, from PHerc. 139, 1667, Paris 4, 814, 9B, 500P2, 343P and 172. None of these is an eligible
 scroll for the 3D Ink Prize, so none overlaps a reserved region.
 
 ## License
