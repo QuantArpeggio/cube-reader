@@ -33,9 +33,10 @@ On your own spot, with `$V` a scan URL or folder:
 One spot takes about a minute on an Apple M4 once the scan data is downloaded. Reader V5's code goes in `reader-v5/` (`demo.sh`
 puts it there) and its weights in `weights/`. `--reader v3v4` uses the older readers instead.
 
-**Does it stay on the sheet?** About 60 steps from each of four starting points, against published sheets: within 6 voxels for 90% and
-85% of steps in PHerc. 306B, and 61% and 63% in PHerc. 1447, where layers are more crushed. It prints how much of the area has
-neighbouring steps that disagree. Long walks can slip onto a neighbouring layer.
+**Does it stay on the sheet?** Up to 65 steps from each of four starting points per scroll, against published sheets. Share of steps
+within 6 voxels: 97%, 94%, 91% and 62% in PHerc. 306B (mean 86%), and 77%, 43%, 60% and 35% in PHerc. 1447 (mean 54%), where layers
+are more crushed. It prints how much of the area has neighbouring steps that disagree, but a low number does not prove it stayed on
+the layer: in this test the average was only 8% in PHerc. 1447. Long walks can slip onto a neighbouring layer.
 
 **Which reader?** Mean AUC against the 2.4 um ink map, four starting points on each PHerc. 841 sheet, same pixels for every reader:
 
