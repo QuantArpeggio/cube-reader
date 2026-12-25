@@ -1,0 +1,110 @@
+# Cube Reader: Reader V3/V4 ink in 3D, without unrolling the scroll first
+
+Cube Reader finds ink directly in a 9 um scroll scan. It needs no mesh or segmentation: it follows the papyrus layers inside
+one small cube at a time, reads them with the existing Reader V3 and V4 models, and writes the ink back into 3D.
+
+![PHerc. 306B: top, Reader V3 on the published sheet; bottom, cubes](figures/line_0306B.png)
+
+*PHerc. 306B, a scroll the readers were not trained on. Top: Reader V3 on the published sheet. Bottom: Cube Reader (V3 only).
+This line was already found by the First Letters winners; it is not a new discovery.*
+
+## Pick a point, see the ink
+`peek.py` starts at any point in a scan, follows that papyrus layer from cube to cube, and saves the ink laid out flat, with no mesh.
+
+![PHerc. 1447 from one starting point](figures/peek_1447.png)
+
+*PHerc. 1447, about 12 x 5 mm, a known line. 33 seconds on an Apple M4 with the scan data already downloaded. The starting point
+was taken from a published sheet; the layer was then followed without it.*
+
+    python centre_line.py --volume $V --z 13318 13618 --out centre.npy
+    python peek.py --volume $V/0 --centre centre.npy --at 13468.5 2484.3 3600.5 --out ink.png
+
+Here `$V` is `https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1447/volumes/20250521151220-8.640um-1.2m-116keV-masked.zarr`.
+
+We checked it against two published sheets, about 60 steps from each of four starting points. It stayed within 6 voxels of the sheet
+for 90% and 85% of steps in PHerc. 306B, and for 61% and 63% in PHerc. 1447, where the layers are more crushed. Long walks can slip
+onto a neighbouring layer, so treat distant areas with care. `scan.py` does not use this tool.
+
+## How it works
+1. A smoothed structure tensor gives the direction the layers face throughout a 256^3 cube (at most 2.4 mm a side).
+2. From the cube's centre, 224-voxel-wide patches are bent to follow the layers at 17 depths, 3 voxels apart.
+3. Reader V3 and V4 read the 17 voxels around each patch, inward side first; their predictions are averaged.
+4. Predictions go back to their 3D positions, and overlapping cubes are blended by weighted averaging.
+
+The only input from outside the cube is the scroll's centre line, estimated from the scan by `centre_line.py`. Settings are the
+same for every scroll. We trained no model.
+
+## Install and run
+    pip install -r requirements.txt
+    git clone --depth 1 https://github.com/ScrollPrize/villa        # network code; or set VILLA=/path/to/villa
+    sh get_weights.sh                                               # Reader V3 and V4; or set WEIGHTS=/path
+    V=https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0841/volumes/20250821151531-9.366um-1.2m-113keV-masked.zarr
+    python centre_line.py --volume $V --z 12943 13257 --out centre.npy
+    python scan.py --volume $V/0 --centre centre.npy --out ink.zarr --z 12943 13257 --y 4100 4348 --x 3984 4194
+
+Leave out `--y` and `--x` to scan whole slices. Output is a half-resolution uint8 OME-Zarr: 0 = not read, else 1 + 254 * probability.
+
+## Results
+Accuracy against the team's sharper 2.4 um ink map of PHerc. 841 (AUC: 0.5 = chance, 1 = perfect):
+
+| Area | Reader V3 on the published sheet | Cube Reader |
+|---|---|---|
+| Letter close-up, block scanned with no mesh (used for tuning) | 0.971 | 0.963 |
+| Second sheet, 1024 x 1024 (V3 only) | 0.856 | 0.864 |
+| Second sheet, four 256 x 256 areas, V3 only vs V3 + V4 | - | 0.827 vs 0.841 (mean) |
+
+Agreement with Reader V3 on the published sheet, one text line each (V3 only, correlation):
+
+| PHerc. 306B | PHerc. 1447 | PHerc. 343 |
+|---|---|---|
+| 0.944 | 0.927 | 0.931 |
+
+PHerc. 1447 (top: Reader V3 on the published sheet; bottom: Cube Reader, V3 only):
+
+![PHerc. 1447](figures/line_1447.png)
+
+PHerc. 343 (same layout, V3 only):
+
+![PHerc. 343](figures/line_0343.png)
+
+Control: reading the back of the papyrus on purpose drops AUC on the second sheet from 0.911 (published sheet) to 0.543.
+
+### Please read these limits
+- The 2.4 um map is a model's output, not human ground truth. Line agreement compares two uses of one model; it is not accuracy.
+- These areas were chosen because they contain ink. In three randomly drawn spots there was almost nothing to read: 2% ink in
+  PHerc. 841 (AUC 0.662), near-blank papyrus in PHerc. 306B, and a window beyond the scanned region in PHerc. 1447.
+- Apart from the block scan, a published mesh chose which cubes to run. It was never given to the method.
+- The V3 + V4 average was adopted after checking the second sheet, so that row is no longer a fully independent test.
+- Strokes still break where layers are crushed. Ink spreads roughly 8 voxels (0.07 mm) to each side of the sheet.
+- Tested only on an Apple M4. CUDA is supported in the code but has not been run.
+
+### Judged regions of the 3D Ink Prize
+We also looked at 25 small spots in the reserved top third of the 13 eligible scrolls (two each, one in PHerc. 1545). None showed readable letters.
+
+### Newer models
+We tried swapping in Argus V3 (ruiconte, MIT) for Reader V3. Mean AUC over four 256 x 256 areas on each PHerc. 841 sheet:
+
+| | Reader V3 | Argus V3 | Reader V3 + V4 (used) | Argus V3 + V4 |
+|---|---|---|---|---|
+| First sheet (used for tuning) | 0.873 | 0.875 | 0.878 | 0.879 |
+| Second sheet | 0.827 | 0.817 | 0.841 | 0.828 |
+
+It did not help, so we kept V3 + V4. Reader V5 (December 22, 2026) is stronger in its author's tests; we have not tested it.
+
+## Training data
+None of our own. The segments behind each reader are listed inside its checkpoint, under `config["datasets"]`.
+Both readers list the same 99 segments, from PHerc. 139, 1667, Paris 4, 814, 9B, 500P2, 343P and 172. None of these is an eligible
+scroll for the 3D Ink Prize, so none overlaps a reserved region.
+
+## License
+The code is MIT. The pictures in `figures/` are derived from Vesuvius Challenge scan data and are shared under CC BY-NC 4.0.
+
+## Credits
+Reader V3 and V4 by Domenico Russo (MIT). `vesuvius` library, ink maps and scans by the Vesuvius Challenge (scans CC BY-NC 4.0).
+
+Scans: Giorgio Angelotti, Stephen Parsons, Sean Johnson, Elian Rafael Dal Prà, Johannes Rudolph, Paul Tafforeau, Alessandro Mirone,
+Paul Henderson, Hendrik Schilling, Forrest McDonald, David Josey, Youssef Nader, C. Seth Parker, W. Brent Seales.
+*Vesuvius Challenge - CT Scans of Herculaneum Papyri*. Vesuvius Challenge.
+
+Ink detection directly in 3D is not a new idea: Ryan Chesler won a 2024 prize for it (github.com/ryanchesler/3d-ink-detection).
+The code and this text were written with Claude, an AI assistant by Anthropic, directed by the submitter.

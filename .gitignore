@@ -1,0 +1,7 @@
+__pycache__/
+weights/
+villa/
+*.zarr/
+*.npy
+cache/
+FORM_ANSWERS.md
